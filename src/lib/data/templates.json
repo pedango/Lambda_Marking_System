@@ -1,0 +1,38 @@
+[
+  {
+    "name": "ThreeThings",
+    "title": "Three Things Journal",
+    "description": "A simple daily template for noting three important things",
+    "icon": "☺️"
+  },
+  {
+    "name": "CollegeRuled",
+    "title": "College Ruled Paper",
+    "description": "Standard college-ruled lined paper for general writing and note-taking",
+    "icon": "📄"
+  },
+  {
+    "name": "CollegeRuled2",
+    "title": "College Ruled Paper (Alternative)",
+    "description": "Alternative college-ruled lined paper template with different formatting",
+    "icon": "📝"
+  },
+  {
+    "name": "Cornell",
+    "title": "Cornell Notes",
+    "description": "Cornell note-taking system template with cue column and summary section",
+    "icon": "🎓"
+  },
+  {
+    "name": "HandwritingPractice",
+    "title": "Handwriting Practice",
+    "description": "A template for practicing handwriting with guided lines and spacing",
+    "icon": "✍️"
+  },
+  {
+    "name": "Storyboard_2x3",
+    "title": "Storyboard 2x3",
+    "description": "A 2x3 grid storyboard template for visual planning and storytelling",
+    "icon": "🎬"
+  }
+]
