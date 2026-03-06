@@ -15,8 +15,7 @@
 	import Footer from '$lib/components/Footer.svelte';
 	import GlobalStyles from '$lib/components/GlobalStyles.svelte';
 	import DragOverlay from '$lib/components/DragOverlay.svelte';
-	import BrowserExtensionPromotion from '$lib/components/BrowserExtensionPromotion.svelte';
-	import DesktopDownloadCard from '$lib/components/DesktopDownloadCard.svelte';
+
 	import DropboxChooser from '$lib/components/DropboxChooser.svelte';
 	import { pdfState, redo, setCurrentPDF, setTool, undo } from '$lib/stores/drawingStore';
 	import { toastStore } from '$lib/stores/toastStore';
@@ -52,7 +51,7 @@
 	let focusMode = false;
 	let presentationMode = false;
 	let showTemplatePicker = false;
-	let showDownloadCard = true;
+
 	let showDebugPanel = false;
 	let dropboxChooser: DropboxChooser;
 	let isDropboxLoading = false;
@@ -942,45 +941,48 @@
 			console.log('[onMount] Component mounted - setting up comprehensive file loading');
 		}
 		document.addEventListener('fullscreenchange', handleFullscreenChange);
-		// Check if the download card was dismissed
-		if (browser) {
-			const dismissed = localStorage.getItem('leedpdf-download-card-dismissed');
-			showDownloadCard = dismissed !== 'true';
+
+		// Strategy 1: Immediate checks (Tauri only)
+		if (isTauri) {
+			if (import.meta.env.DEV) {
+				console.log('Starting immediate file checks...');
+			}
+			checkForPendingFiles();
+			checkFileAssociations();
 		}
 
-		// Strategy 1: Immediate checks
-		if (import.meta.env.DEV) {
-			console.log('Starting immediate file checks...');
+		// Strategy 2: Event listeners (Tauri only)
+		let unlistenFileOpened: Promise<() => void>;
+		let unlistenStartupReady: Promise<() => void>;
+		let unlistenDebug: Promise<() => void>;
+
+		if (isTauri) {
+			if (import.meta.env.DEV) {
+				console.log('Setting up event listeners...');
+			}
+
+			unlistenFileOpened = listen('file-opened', (event) => {
+				if (import.meta.env.DEV) {
+					console.log('*** FILE-OPENED EVENT RECEIVED ***');
+					console.log('Event payload:', event.payload);
+				}
+				handleFileFromCommandLine(event.payload as string);
+			});
+
+			unlistenStartupReady = listen('startup-file-ready', (event) => {
+				if (import.meta.env.DEV) {
+					console.log('*** STARTUP-FILE-READY EVENT RECEIVED ***');
+					console.log('Event payload:', event.payload);
+				}
+				handleFileFromCommandLine(event.payload as string);
+			});
+
+			unlistenDebug = listen('debug-info', (event) => {
+				if (import.meta.env.DEV) {
+					console.log('TAURI DEBUG:', event.payload);
+				}
+			});
 		}
-		checkForPendingFiles();
-		checkFileAssociations();
-
-		// Strategy 2: Event listeners
-		if (import.meta.env.DEV) {
-			console.log('Setting up event listeners...');
-		}
-
-		const unlistenFileOpened = listen('file-opened', (event) => {
-			if (import.meta.env.DEV) {
-				console.log('*** FILE-OPENED EVENT RECEIVED ***');
-				console.log('Event payload:', event.payload);
-			}
-			handleFileFromCommandLine(event.payload as string);
-		});
-
-		const unlistenStartupReady = listen('startup-file-ready', (event) => {
-			if (import.meta.env.DEV) {
-				console.log('*** STARTUP-FILE-READY EVENT RECEIVED ***');
-				console.log('Event payload:', event.payload);
-			}
-			handleFileFromCommandLine(event.payload as string);
-		});
-
-		const unlistenDebug = listen('debug-info', (event) => {
-			if (import.meta.env.DEV) {
-				console.log('TAURI DEBUG:', event.payload);
-			}
-		});
 
 		// Signal that frontend is ready to receive events
 		if (isTauri) {
@@ -1007,9 +1009,9 @@
 			document.removeEventListener('fullscreenchange', handleFullscreenChange);
 
 			// Clean up all event listeners
-			unlistenFileOpened.then((fn) => fn()).catch(console.error);
-			unlistenStartupReady.then((fn) => fn()).catch(console.error);
-			unlistenDebug.then((fn) => fn()).catch(console.error);
+			if (unlistenFileOpened) unlistenFileOpened.then((fn) => fn()).catch(console.error);
+			if (unlistenStartupReady) unlistenStartupReady.then((fn) => fn()).catch(console.error);
+			if (unlistenDebug) unlistenDebug.then((fn) => fn()).catch(console.error);
 		};
 	});
 </script>
@@ -1084,9 +1086,17 @@
 					class="sidebar-left hidden sm:flex flex-col w-16 lg:w-60 bg-white/60 dark:bg-gray-900/60 backdrop-blur-xl border-r border-charcoal/10 dark:border-gray-700/50 h-full shrink-0 transition-all duration-300"
 				>
 					<!-- Logo -->
-					<div class="flex items-center justify-center lg:justify-start gap-2 px-3 py-5 border-b border-charcoal/10 dark:border-gray-700/50">
-						<span class="text-2xl font-bold text-charcoal dark:text-gray-100 select-none" style="font-family: 'Georgia', serif;">λ</span>
-						<span class="hidden lg:block text-sm font-semibold text-charcoal dark:text-gray-200 tracking-wide">Lambda Mark</span>
+					<div
+						class="flex items-center justify-center lg:justify-start gap-2 px-3 py-5 border-b border-charcoal/10 dark:border-gray-700/50"
+					>
+						<span
+							class="text-2xl font-bold text-charcoal dark:text-gray-100 select-none"
+							style="font-family: 'Georgia', serif;">λ</span
+						>
+						<span
+							class="hidden lg:block text-sm font-semibold text-charcoal dark:text-gray-200 tracking-wide"
+							>Lambda Mark</span
+						>
 					</div>
 					<!-- Import button in sidebar -->
 					<div class="p-3">
@@ -1096,10 +1106,19 @@
 							style="background-color: var(--primary);"
 							title="Import PDF"
 						>
-							<svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-								<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
-								<polyline points="17 8 12 3 7 8"/>
-								<line x1="12" y1="3" x2="12" y2="15"/>
+							<svg
+								xmlns="http://www.w3.org/2000/svg"
+								class="w-4 h-4 shrink-0"
+								viewBox="0 0 24 24"
+								fill="none"
+								stroke="currentColor"
+								stroke-width="2"
+								stroke-linecap="round"
+								stroke-linejoin="round"
+							>
+								<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+								<polyline points="17 8 12 3 7 8" />
+								<line x1="12" y1="3" x2="12" y2="15" />
 							</svg>
 							<span class="hidden lg:inline">Import PDF</span>
 						</button>
@@ -1111,10 +1130,16 @@
 					<div class="text-center max-w-lg mx-auto px-6">
 						<!-- Logo -->
 						<div class="mb-6 animate-bounce-soft">
-							<span class="text-8xl font-bold select-none" style="font-family: 'Georgia', serif; line-height: 1; color: var(--primary);">λ</span>
+							<span
+								class="text-8xl font-bold select-none"
+								style="font-family: 'Georgia', serif; line-height: 1; color: var(--primary);"
+								>λ</span
+							>
 						</div>
 						<h1 class="text-3xl font-bold mb-2" style="color: var(--text-dark);">Lambda Mark</h1>
-						<p class="mb-8 text-base" style="color: var(--text-light);">Annotate, mark up, and share PDFs with precision.</p>
+						<p class="mb-8 text-base" style="color: var(--text-light);">
+							Annotate, mark up, and share PDFs with precision.
+						</p>
 
 						<!-- Primary Import Button -->
 						<button
@@ -1123,21 +1148,36 @@
 							style="background: linear-gradient(135deg, var(--primary), var(--primary-dark));"
 							id="import-pdf-btn"
 						>
-							<svg xmlns="http://www.w3.org/2000/svg" class="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
-								<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
-								<polyline points="14 2 14 8 20 8"/>
-								<line x1="12" y1="18" x2="12" y2="12"/>
-								<line x1="9" y1="15" x2="15" y2="15"/>
+							<svg
+								xmlns="http://www.w3.org/2000/svg"
+								class="w-6 h-6"
+								viewBox="0 0 24 24"
+								fill="none"
+								stroke="currentColor"
+								stroke-width="2.5"
+								stroke-linecap="round"
+								stroke-linejoin="round"
+							>
+								<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+								<polyline points="14 2 14 8 20 8" />
+								<line x1="12" y1="18" x2="12" y2="12" />
+								<line x1="9" y1="15" x2="15" y2="15" />
 							</svg>
 							Import PDF
 						</button>
 
-						<p class="text-sm" style="color: var(--text-light);">or drag &amp; drop a PDF, LPDF, or Markdown file here</p>
+						<p class="text-sm" style="color: var(--text-light);">
+							or drag &amp; drop a PDF, LPDF, or Markdown file here
+						</p>
 
 						<!-- Feature pills -->
 						<div class="flex flex-wrap justify-center gap-2 mt-8">
 							{#each ['Draw & Highlight', 'Sticky Notes', 'Text Overlay', 'Stamps & Arrows', 'Export PDF'] as feat}
-								<span class="px-3 py-1 rounded-full text-xs font-medium" style="background-color: var(--primary-light); color: var(--primary-dark);">{feat}</span>
+								<span
+									class="px-3 py-1 rounded-full text-xs font-medium"
+									style="background-color: var(--primary-light); color: var(--primary-dark);"
+									>{feat}</span
+								>
 							{/each}
 						</div>
 					</div>
@@ -1147,7 +1187,11 @@
 			<!-- ── PDF VIEWER WITH THUMBNAIL SIDEBAR ── -->
 			<div class="flex h-full">
 				<!-- Always-visible page thumbnail sidebar -->
-				<PageThumbnails isVisible={true} onPageSelect={handlePageSelect} onImportClick={triggerFileInput} />
+				<PageThumbnails
+					isVisible={true}
+					onPageSelect={handlePageSelect}
+					onImportClick={triggerFileInput}
+				/>
 
 				<!-- Center PDF canvas -->
 				<div class="flex-1 min-w-0">
@@ -1158,8 +1202,6 @@
 	</div>
 
 	<DragOverlay {dragOver} />
-
-	<DesktopDownloadCard {focusMode} {presentationMode} bind:showDownloadCard />
 
 	<Footer
 		{focusMode}

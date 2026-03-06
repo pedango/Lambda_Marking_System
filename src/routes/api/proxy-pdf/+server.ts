@@ -144,7 +144,14 @@ export const POST: RequestHandler = async ({ request }) => {
 			console.log('[PDF Proxy] Successfully proxied PDF:', pdfData.byteLength, 'bytes');
 
 			// Return the PDF data as base64 to avoid binary JSON issues
-			const base64Data = Buffer.from(pdfData).toString('base64');
+			// Use Web API compatible approach (Buffer is not available in edge runtimes).
+			// Build binary string in chunks to avoid call-stack overflow on large PDFs.
+			let binary = '';
+			const ENCODE_CHUNK = 8192;
+			for (let i = 0; i < pdfData.length; i += ENCODE_CHUNK) {
+				binary += String.fromCharCode(...pdfData.subarray(i, i + ENCODE_CHUNK));
+			}
+			const base64Data = btoa(binary);
 
 			return json({
 				success: true,
@@ -158,6 +165,12 @@ export const POST: RequestHandler = async ({ request }) => {
 		}
 	} catch (e) {
 		console.error('[PDF Proxy] Error:', e);
+
+		// If this is already a SvelteKit HTTP error (has a 'status' property), re-throw it directly
+		// to avoid wrapping it in a generic 500 error
+		if (e && typeof e === 'object' && 'status' in e) {
+			throw e;
+		}
 
 		// Handle specific error types
 		if (e instanceof Error && (e.name === 'TimeoutError' || e.name === 'AbortError')) {
